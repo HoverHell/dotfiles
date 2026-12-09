@@ -11,4 +11,4 @@ sshfs \
     "${host}:/" \
     "$target_dir" \
     "$@" \
-    -o idmap=user,workaround=rename,reconnect,transform_symlinks,allow_root
+    -o idmap=user,workaround=rename,reconnect,transform_symlinks,no_contain_symlinks,allow_root
