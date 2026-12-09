@@ -29,7 +29,7 @@ _clean_deprecated_files() {
     cat "${repodir_root}/auxiliary/deprecated.lst" \
         | while read -r relpath; do
             fln="${HOME}/${relpath}"
-            lnk="$(readlink -em "$fln")"
+            lnk="$(readlink -m "$fln")"
             # Skip the links that don't point inside this repository
             case "$lnk" in
                 "$repodir"*)
@@ -50,7 +50,7 @@ _clean_deprecated_dirs() {
         | while read -r fln; do _parents "$fln"; done \
         | sort -ur \
         | while read -r dirname; do
-            if [ -d "$dirname" ]; then
+            if [ -d "${HOME}/${dirname}" ]; then
                 rmdir --verbose --ignore-fail-on-non-empty -- "${HOME}/${dirname}"
             fi
         done

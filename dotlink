@@ -7,10 +7,10 @@
 # supported.
 # #######
 
-set -Eeu
+set -eu
 
 ovw=""
-if [ x"${1:-}" = x"-f" ]; then
+if [ "${1:-}" = "-f" ]; then
     echo "Force-pre-remove."
     ovw="."
 fi
@@ -70,7 +70,7 @@ _main() {
         # NOTE: all (directory) paths are supposed to end in slash
         if [ -L "$filename" ]; then
             current_target="$(readlink "$filename")"
-            if [ x"$current_target" = x"$target" ]; then
+            if [ "$current_target" = "$target" ]; then
                 # Already linked where it should be
                 continue
             fi

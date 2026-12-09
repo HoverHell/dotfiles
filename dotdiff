@@ -1,6 +1,6 @@
 #!/bin/sh
 
-set -Eeu
+set -eu
 
 repodir="$(dirname "$(readlink -e "$0")")"
 repodir="$repodir/homedir/"
