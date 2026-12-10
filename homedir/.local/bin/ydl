@@ -3,8 +3,11 @@
 # A shortcut for common usefulnesses of youtube-dl.
 # #######
 
-ARGS=""
-ffcookies="$(ls -1 "$HOME/.mozilla/firefox/"*default*"/cookies.sqlite" | sed 1q || true)"
+ffcookies=""
+for path in "$HOME/.mozilla/firefox/"*default*"/cookies.sqlite"; do
+    ffcookies="$path"
+    break
+done
 cookietmp="$HOME/.local/tmp/_cookiedump.txt"
 if [ -f "$ffcookies" ] && [ -e "$HOME/.local/bin/cookiedump.py" ]; then
     touch "$cookietmp"
@@ -14,7 +17,7 @@ if [ -f "$ffcookies" ] && [ -e "$HOME/.local/bin/cookiedump.py" ]; then
         "$cookietmp"
 fi
 if [ -f "$cookietmp" ]; then
-    ARGS="$ARGS --cookies $cookietmp"
+    set -- --cookies "$cookietmp" "$@"
 fi
 
 youtube-dl \
@@ -22,7 +25,6 @@ youtube-dl \
     --write-info-json \
     --add-metadata \
     --format 'bestvideo[height<=1080]+bestaudio/best[height<=1080]' \
-    $ARGS \
     "$@"
 
 #     --format 'bestvideo[width<2000]+bestaudio/bestvideo+bestaudio'

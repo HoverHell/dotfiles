@@ -1,9 +1,10 @@
 #!/bin/sh
+# shellcheck source=/dev/null
 . "$HOME/.profile"  # populate PATH
 
 set -eu
 
-command1="$(cat "$HOME/.dmenu_hist" | dmenu)"
+command1="$(dmenu < "$HOME/.dmenu_hist")"
 if [ $? -eq 1 ]; then
     exit 1
 fi
@@ -11,6 +12,7 @@ fi
 # Running in a tmux session,
 # splitting the command by spaces (for simplicity).
 # Alternatively, can pass it as a whole string, and then to a shell in the handler.
+# shellcheck disable=SC2086  # split into words on purpose, see above
 _mst_t0_run_cmd $command1
 
 USER="$(whoami)"
@@ -22,7 +24,6 @@ echo "$command1" >> "$histtmp"
 cat "$HOME/.dmenu_hist" >> "$histtmp"
 cp "$HOME/.dmenu_hist" "$HOME/.dmenu_hist.old"
 chmod 600 "$HOME/.dmenu_hist.old"
-cat "$histtmp" | \
-    luniq | \
+luniq < "$histtmp" | \
     grep -v "^ *$" > "$histtmp2"
 mv "$histtmp2" "$HOME/.dmenu_hist"

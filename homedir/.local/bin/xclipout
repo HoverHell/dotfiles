@@ -1,6 +1,6 @@
 #!/bin/sh
 
-if [ x"$DISPLAY" = x"" ]; then echo "W: default display" >&2; DISPLAY=":0.0"; export DISPLAY; fi
+if [ -z "${DISPLAY:-}" ]; then echo "W: default display" >&2; DISPLAY=":0.0"; export DISPLAY; fi
 
 if [ "$1" = "--md" ] && xclip -o -selection clipboard -t TARGETS | grep -q '^text/html$'; then
     xclip -o -selection clipboard -t text/html \

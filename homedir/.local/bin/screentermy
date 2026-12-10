@@ -3,9 +3,9 @@
 
 # Actually, huh? '-RR'? Should it be '-d -RR'?
 if [ $# -eq 1 ]; then
-    screen -RR -S "$1" -c $HOME/.screenrc.mtermy
+    screen -RR -S "$1" -c "$HOME/.screenrc.mtermy"
 else
-    screen -RR -S screentermy -c $HOME/.screenrc.mtermy
+    screen -RR -S screentermy -c "$HOME/.screenrc.mtermy"
 fi
 
 # screen -ls|sed -nr 's/^[\t ]*([0-9]+)\.screentermy.*\(Detached\).*/\1/ p'

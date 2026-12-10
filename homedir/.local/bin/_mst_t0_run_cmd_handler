@@ -2,7 +2,8 @@
 # Cannot `set -eu` because profile might not be so clean,
 # and because have to catch status.
 
-cd "$HOME"
+cd "$HOME" || exit
+# shellcheck source=/dev/null
 . ~/.profile
 
 ## ...

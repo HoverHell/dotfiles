@@ -1,4 +1,5 @@
 # ~/.bashrc: executed by bash(1) for non-login shells.
+# shellcheck shell=bash
 # see /usr/share/doc/bash/examples/startup-files (in the package bash-doc)
 # for examples
 
@@ -10,7 +11,9 @@ if [ -z "$PS1" ]; then return; fi
 
 # `nix-user-chroot`.
 # Added before the `_pathadd`s to make sure user-bin is prioritized over nix-bin
+# shellcheck source=/dev/null
 if [ -e ~/.local/state/nix/profile/etc/profile.d/nix.sh ]; then . ~/.local/state/nix/profile/etc/profile.d/nix.sh; fi
+# shellcheck source=/dev/null
 if [ -e ~/.nix-profile/etc/profile.d/nix.sh ]; then . ~/.nix-profile/etc/profile.d/nix.sh; fi
 
 # This duplicates the `.profile` code, currently.
@@ -25,13 +28,15 @@ _pathadd "$HOME/.local/usr/bin"
 _pathadd "$HOME/bin"
 
 # Minor non-subprocessable conveniences.
-realcd() { cd "$(realpath "$(pwd)")"; }
+# `|| return` is just for `shellcheck` `SC2164`.
+realcd() { cd "$(realpath "$(pwd)")" || return; }
 
 # # CFG and local overrides
 CFG_ps_time="1"  # timestamp in PS. empty to disable
 CFG_ps_ret="1"  # "$?" in PS. empty to disable
 CFG_ps_u=""  # PS user color
 CFG_ps_h=""  # PS host color
+# shellcheck source=/dev/null
 if [ -f ~/.bashrc_local ]; then . ~/.bashrc_local; fi
 if [ -z "$CFG_ps_u" ]; then
     case "${USER:-$(id -un)}" in
@@ -50,7 +55,7 @@ fi
 # # don't put duplicate lines in the history. See bash(1) for more options
 # export HISTCONTROL=ignoredups
 
-if [ x"${TERM_ACTUAL:-""}" == x"rxvt-256color" ]; then
+if [ "${TERM_ACTUAL:-""}" == "rxvt-256color" ]; then
     export TERM="xterm-256color"
 fi
 
@@ -130,19 +135,25 @@ esac
 # this, if it's already enabled in /etc/bash.bashrc and /etc/profiles
 # sources /etc/bash.bashrc).
 if [ -f /etc/bash_completion ]; then
+    # shellcheck source=/dev/null
     . /etc/bash_completion
 fi
 
 
 # # cdargs (`cv`, `ca`, ...).
 if [ -f /usr/share/doc/cdargs/examples/cdargs-bash.sh ]; then
+    # shellcheck source=/dev/null
     . /usr/share/doc/cdargs/examples/cdargs-bash.sh
 fi
 if [ -f /usr/share/cdargs/cdargs-bash-completion.sh ]; then  # cygwin
+    # shellcheck source=/dev/null
     . /usr/share/cdargs/cdargs-lib.sh
+    # shellcheck source=/dev/null
     . /usr/share/cdargs/cdargs-alias.sh
+    # shellcheck disable=SC2034  # used by `cdargs-bash-completion.sh`
     CDARGS_BASH_ALIASES="cv cdb"
     alias cv="cdb"
+    # shellcheck source=/dev/null
     . /usr/share/cdargs/cdargs-bash-completion.sh
 fi
 
@@ -157,15 +168,15 @@ pushd() {
       DIR="$1"
     fi
 
-    builtin pushd "${DIR}" > /dev/null
+    builtin pushd "${DIR}" > /dev/null || return
     dirs >&2
 }
 pushd_builtin() {
-    builtin pushd > /dev/null
+    builtin pushd > /dev/null || return
     dirs >&2
 }
 popd() {
-    builtin popd > /dev/null
+    builtin popd > /dev/null || return
     dirs >&2
 }
 alias cd="pushd"
@@ -228,10 +239,12 @@ fi
 # Fix for encfs/alike homedir problems.
 if pwd | grep -q '^(unreachable)'; then
     echo "pwd: '$(pwd)'; \`cd\`..."
+    # shellcheck disable=SC2164  # keep loading the rest of `.bashrc` even if it fails
     cd "$HOME"
 fi
 
 if [ -f ~/.virtualenv/bin/activate ]; then
+    # shellcheck source=/dev/null
     . ~/.virtualenv/bin/activate
 fi
 export PYTHONBREAKPOINT=ipdb.set_trace

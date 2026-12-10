@@ -27,7 +27,7 @@ DATEFMT="+$DATEFMT"
 
 addtime ()
 {
-	while read line; do
+	while IFS= read -r line; do
 		echo "$(date "$DATEFMT") ($2) $1: $line"  # add program name
 	done
 }
@@ -38,27 +38,27 @@ addtime ()
 
     # # Basically, first, second and last arguments
     case "$#" in
-        0) programname="??? $@" ;;
+        0) programname="??? $*" ;;
         1|2|3|4) programname="$*" ;;
         # *) programname="$1 … ${@: -1}"
-        *) programname="$1 $2 … ${@: -1}"
+        *) programname="$1 $2 … ${!#}"
     esac
 }
 
-OUT=`mktemp /tmp/annotate.XXXXXX` || exit 1
-ERR=`mktemp /tmp/annotate.XXXXXX` || exit 1
+OUT=$(mktemp /tmp/annotate.XXXXXX) || exit 1
+ERR=$(mktemp /tmp/annotate.XXXXXX) || exit 1
 
-rm -f $OUT $ERR
-mkfifo $OUT $ERR || exit 1
+rm -f "$OUT" "$ERR"
+mkfifo "$OUT" "$ERR" || exit 1
 
-addtime O "$programname" < $OUT &
-addtime E "$programname" < $ERR &
+addtime O "$programname" < "$OUT" &
+addtime E "$programname" < "$ERR" &
 
-echo "$(date "$DATEFMT") ($programname) I: Started $@"
-"$@" > $OUT 2> $ERR ; EXIT=$?
-rm -f $OUT $ERR
+echo "$(date "$DATEFMT") ($programname) I: Started $*"
+"$@" > "$OUT" 2> "$ERR" ; EXIT=$?
+rm -f "$OUT" "$ERR"
 wait
 
 echo "$(date "$DATEFMT") ($programname) I: Finished with exitcode $EXIT"
 
-exit $EXIT
+exit "$EXIT"

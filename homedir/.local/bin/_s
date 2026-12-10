@@ -3,5 +3,5 @@
 while true; do
   ssh "$@"
   echo "... ssh ended ($?)."
-  read a
+  read -r _
 done

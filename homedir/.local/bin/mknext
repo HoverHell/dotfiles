@@ -4,19 +4,19 @@ set -Eeuo pipefail
 
 subname="$1"
 cdir="$(pwd)"
-stat="$HOME/.local/var/nstat/nstat_$(echo "$cdir" | sed 's,/,_,g')"
+stat="$HOME/.local/var/nstat/nstat_${cdir//\//_}"
 touch "$stat"
 num="$(cat "$stat")"
-if [ ! -n "$num" ]; then num=1; fi
+if [ -z "$num" ]; then num=1; fi
 
 num_s="$(printf "%03d" "$num")"
 
 if [ -n "$subname" ]; then 
-  name="$num_s""_$(echo "$subname"|sed 's,/,_,g')"
+  name="$num_s""_${subname//\//_}"
 else
   name="$num_s"
 fi
 
 mkdir -v "$name"
-next_num=$(( $num + 1 ))
+next_num=$(( num + 1 ))
 echo "$next_num" > "$stat"

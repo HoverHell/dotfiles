@@ -1,6 +1,7 @@
 #!/bin/bash
 # Deprecating in favor of `_mst_t0_run_handler`
-cd "$HOME"
+cd "$HOME" || exit
+# shellcheck source=/dev/null
 . ~/.profile
 
 ## ...
@@ -8,4 +9,4 @@ ao "$@"
 n=$?
 test $n -eq 0 && exit 0
 echo " ------- exit $n"
-read a
+read -r _

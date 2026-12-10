@@ -4,7 +4,7 @@ pidfile="$HOME/.tmp/.xbindkeys.pid"
 
 [ -f "$pidfile" ] && {
   pid="$(cat "$pidfile")"
-  ps aux | grep "$pid" | grep -q "xbindkeys" && {
+  pgrep -x xbindkeys | grep -qxF "$pid" && {
     echo "D: kill $pid" >&6
     kill "$pid"
   }

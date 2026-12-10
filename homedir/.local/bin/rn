@@ -1,100 +1,169 @@
 #!/bin/sh
-## A helper for easy file renaming.
-## If you know a better way - do tell.
-## 3 modes of operation: print, wait, do (default); do (`-f`); print (`-n`)
-## TODO: allow disabling `-v` on all commands.
+# ###
+# Rename or delete files by editing a list of their names in a text editor.
+# Each line of the edited list is the new name for the file on the same line of the original list.
+# A cleared (empty) line deletes the file.
+# The file names come from the arguments, or else are typed in on stdin, one per line.
+#
+# Modes:
+#   default: print the commands, wait for Enter, then run them;
+#   `-f`: run the commands without asking;
+#   `-n`: only print the commands.
+#
+# The editor is `sensible-editor` where it exists (Debian, Ubuntu),
+# and otherwise `$VISUAL`, `$EDITOR` or `vi`, in this order.
+#
+# Environment variables:
+#   `RN_CMD`: the rename command, `mv -v` by default;
+#   `RN_RM_CMD`: the delete command, `rm -v` by default;
+#   `RN_DEBUG`: when not empty, debug messages go to stderr.
+#
+# TODO: allow disabling `-v` on all commands (for `busybox` compatibility).
+# ###
 
+set -eu
 
-tmp1="$(mktemp)"
-tmp2="$(mktemp)"
-
-## Supposedly, files are already there, empty and with correct permissions
-#touch "$tmp1" "$tmp2"
-#chmod 600 "$tmp1" "$tmp2"
-
-# NOTE: bit too simple parser; requires particular order.
-noaction=
-if [ x"$1" = x"-n" ]; then
-    noaction=1
-    shift 1
-fi
-noask=
-if [ x"$1" = x"-f" ]; then
-    noask=1
-    shift 1
-fi
-
-# Overridability over env.
-[ -z "$RN_CMD" ] && RN_CMD="mv -v"
-[ -z "$RN_RM_CMD" ] && RN_RM_CMD="rm -v"
-
-if [ $# -ne 0 ]; then
-  for arg in "$@"; do
-    echo "$arg" >> "$tmp1"
-  done
-else
-  ## Else we expect a filelist on stdin.
-  cat > "$tmp1"
-fi
-
-cat "$tmp1" > "$tmp2"
-sensible-editor "$tmp2"
-res=$?
-[ $res -ne 0 ] && {
-    echo "Non-zero editor exit status. Doing nothing."
-    exit $res
+# Prints a message line to stderr.
+# `$1` is the level prefix (`D`, `I`, `W` or `E`), `$2` is the `printf` format, and the rest are its arguments.
+_log() {
+    level="$1"
+    format="$2"
+    shift 2
+    # shellcheck disable=SC2059  # the format is an argument
+    printf "%s: $format\n" "$level" "$@" >&2
 }
 
+_debug() {
+    if [ -n "${RN_DEBUG:-}" ]; then
+        _log D "$@"
+    fi
+}
 
-shescape0(){ printf "'"; sed "s,','\\\\'',g"; printf "'"; }
-shescape(){ for i in "$@"; do printf "'"; printf "%s" "$i" | sed "s,','\\\\'',g"; printf "' "; done; printf "\n"; }
+_info() {
+    _log I "$@"
+}
 
+_warn() {
+    _log W "$@"
+}
 
-steps="1 2"; dowait=1;
-[ $noaction ] && { steps="1"; dowait=; }
-[ $noask ] && steps="2"
-for step in $steps; do
-#ar=""; [ $step -eq 1 ] && ar="-n"
-[ $step -eq 1 ] && noaction=1
-[ $step -eq 2 ] && noaction=
-anything=
+_error() {
+    _log E "$@"
+}
 
-#exec 7<"$tmp1"  # read from directly.
-exec 8<"$tmp2"
+# Prints the arguments quoted for the shell, each followed by a space, then a newline.
+_print_shell_quoted() {
+    for arg in "$@"; do
+        printf "'%s' " "$(printf '%s' "$arg" | sed "s/'/'\\\\''/g")"
+    done
+    printf '\n'
+}
 
-while read frm; do
-   read tof <&8
-   ## Note: `-z "$frm"`?  Will it be okay in all cases?
-   [ -z "$frm" ] && {
-     echo "W: empty filename in input." 1>&2
-     continue
-   }
-   #echo "D: step $step; from $frm; to $tof; noact $noaction;"
-   if [ -z "$tof" ]; then
-       anything=1
-       if [ $noaction ]; then
-           echo $RN_RM_CMD -- "$(shescape "$frm")"
-       else
-           $RN_RM_CMD -- "$(shescape "$frm")"
-       fi
-   else
-       if [ x"$frm" != x"$tof" ]; then
-           anything=1
-           if [ $noaction ]; then
-               echo $RN_CMD -- "$(shescape "$frm")" "$(shescape "$tof")"
-           else
-               $RN_CMD -- "$frm" "$tof"
-           fi
-       fi
-   fi
-#echo "D: anything0: $anything"
-done < "$tmp1"
+_edit_file() {
+    if command -v sensible-editor >/dev/null 2>&1; then
+        sensible-editor "$1"
+    else
+        # shellcheck disable=SC2086  # the variables can hold arguments, as in `code -w`
+        ${VISUAL:-${EDITOR:-vi}} "$1"
+    fi
+}
 
-#echo "D: anything: $anything" 1>&2
-[ ! $anything ] && { echo "I: Nothing changed" 1>&2; break; }
+# Runs the commands that the two lists give, or only prints them when `$1` is not empty.
+# Sets `has_changes` when at least one file changes.
+_process_lists() {
+    print_commands="$1"
+    has_changes=
+    # The lists are read on fds 3 and 4, so that stdin stays free for the commands (as in `RN_CMD="mv -i"`).
+    while IFS= read -r old_name <&3; do
+        IFS= read -r new_name <&4
+        _debug 'from %s; to %s; print only: %s' "$old_name" "$new_name" "$print_commands"
+        # An empty line in the original list names no file.
+        if [ -z "$old_name" ]; then
+            _warn 'empty filename in input.'
+            continue
+        fi
+        if [ "$new_name" = "$old_name" ]; then
+            continue
+        fi
+        has_changes=1
+        if [ -z "$new_name" ]; then
+            command_line="$RN_RM_CMD"
+            set -- "$old_name"
+        else
+            command_line="$RN_CMD"
+            set -- "$old_name" "$new_name"
+        fi
+        if [ -n "$print_commands" ]; then
+            printf '%s -- ' "$command_line"
+            _print_shell_quoted "$@"
+        else
+            # shellcheck disable=SC2086  # the command can have arguments
+            $command_line -- "$@"
+        fi
+    done 3<"$old_list" 4<"$new_list"
+    _debug 'has changes: %s' "$has_changes"
+    if [ -z "$has_changes" ]; then
+        _info 'Nothing changed'
+    fi
+}
 
-[ $dowait ] && [ $step -eq 1 ] && { printf "%s" ""; read xxx; }
-
+print_only=
+no_confirm=
+while getopts nf opt; do
+    case "$opt" in
+        n) print_only=1 ;;
+        f) no_confirm=1 ;;
+        *)
+            _error 'usage: rn [-n | -f] [--] [file...]'
+            exit 2
+            ;;
+    esac
 done
-## Cleanup
-rm "$tmp1" "$tmp2"
+shift $((OPTIND - 1))
+if [ -n "$print_only" ] && [ -n "$no_confirm" ]; then
+    _error '-n and -f exclude each other'
+    exit 2
+fi
+# The editor and the confirmation read from stdin.
+if [ ! -t 0 ]; then
+    # shellcheck disable=SC2016  # the backticks are printed as they are
+    _error 'stdin is not a terminal (as in `ls | rn`); give the file names as arguments instead (as in `rn *`)'
+    exit 2
+fi
+
+RN_CMD="${RN_CMD:-mv -v}"
+RN_RM_CMD="${RN_RM_CMD:-rm -v}"
+
+old_list="$(mktemp)"
+new_list="$(mktemp)"
+trap 'rm -f -- "$old_list" "$new_list"' EXIT
+trap 'exit 1' HUP INT TERM
+
+if [ $# -ne 0 ]; then
+    printf '%s\n' "$@" > "$old_list"
+else
+    cat > "$old_list"
+fi
+cat "$old_list" > "$new_list"
+
+editor_status=0
+_edit_file "$new_list" || editor_status=$?
+if [ "$editor_status" -ne 0 ]; then
+    _error 'the editor exited with status %s; nothing done' "$editor_status"
+    exit "$editor_status"
+fi
+# A removed line would move the new names of all the files after it.
+if [ "$(wc -l < "$old_list")" -ne "$(wc -l < "$new_list")" ]; then
+    _error 'the edited list has a different number of lines; nothing done'
+    exit 1
+fi
+
+if [ -z "$no_confirm" ]; then
+    _process_lists print
+    if [ -z "$has_changes" ] || [ -n "$print_only" ]; then
+        exit 0
+    fi
+    # Enter continues; Ctrl-C or Ctrl-D (end of input, which fails the `read`) cancels.
+    read -r _
+fi
+_process_lists ""
