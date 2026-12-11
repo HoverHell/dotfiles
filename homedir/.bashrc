@@ -31,11 +31,63 @@ _pathadd "$HOME/bin"
 # `|| return` is just for `shellcheck` `SC2164`.
 realcd() { cd "$(realpath "$(pwd)")" || return; }
 
+# ### Ensure PS1 prompt starts at the beginning of a line ###
+
+# Two versions, for `CFG_ps_newline`.
+
+# The `PROMPT_SP` version from `zsh`.
+# The marker and the spaces after it take exactly one terminal line.
+# From column 1, they stay on the current line, and the prompt overwrites them.
+# From any other column, they wrap, and the prompt starts on the next line.
+# The default marker is same as `zsh` uses `%` (`#` for root).
+__ensure_newline_sp() {
+    local marker="${BASHRC_TTY_MARKER:-}"
+
+    if [[ ! -t 1 ]]; then return; fi  # only if stdout is tty
+    if [[ -z $marker ]]; then
+        if (( EUID == 0 )); then marker="#"; else marker="%"; fi
+    fi
+    if (( ${COLUMNS:-0} <= ${#marker} )); then return; fi  # unknown or unusable width
+
+    # `\e[K` erases the marker and the spaces. In `zsh`, its line editor does that.
+    printf '\e[1;7m%s\e[0m%*s\r\e[K' "$marker" "$(( COLUMNS - ${#marker} ))" ""
+}
+
+# The "cursor position report" version: asks the terminal for the cursor column.
+# A reply that arrives after the `read` timeout (e.g. on slow SSH) gets something like `;1R` dumped in.
+__ensure_newline_cpr() {
+    local _row _prefix column read_status tty_settings
+
+    if [[ ! -t 0 ]]; then return; fi  # only if stdin is tty
+    if [[ ! -t 1 ]]; then return; fi  # only if stdout is tty
+
+    # Canonical mode hides an unsubmitted keystroke from read's readiness check.
+    # `-g` as in `--save` as in "dump the settings".
+    tty_settings=$(stty -g) || return
+    # disable canonical input processing "special characters: erase, kill, werase, rprnt"
+    # "set 0 characters minimum for a completed read"
+    stty -icanon min 0 time 0 || return
+    IFS="" read -t 0
+    # NOTE: input arriving after this command will not be handled.
+    read_status=$?
+    # Restore the settings.
+    stty "$tty_settings"
+    # Input pending. Ensure PS1 starts from a new line.
+    if (( read_status == 0 )); then printf '\n%s\n' "${BASHRC_TTY_MARKER:-<<<}"; return; fi
+
+    # Read the cursor position.
+    # `-r`aw, `-s`ilent, `-d`elimiter `-t`imeout `-p`rompt
+    IFS='[;' read -r -s -d R -t 0.25 -p $'\e[6n' _prefix _row column || return
+    if [[ $column != 1 ]]; then printf '\n%s\n' "${BASHRC_TTY_MARKER:-<<<}"; fi
+}
+
 # # CFG and local overrides
 CFG_ps_time="1"  # timestamp in PS. empty to disable
 CFG_ps_ret="1"  # "$?" in PS. empty to disable
 CFG_ps_u=""  # PS user color
 CFG_ps_h=""  # PS host color
+# Function that makes PS start on a new line. empty to disable
+CFG_ps_newline="__ensure_newline_sp"  # or "__ensure_newline_cpr"
 # shellcheck source=/dev/null
 if [ -f ~/.bashrc_local ]; then . ~/.bashrc_local; fi
 if [ -z "$CFG_ps_u" ]; then
@@ -204,35 +256,10 @@ set +o histexpand
 
 # bind -r '\en'  # removes the binding for escape-n, but the reason if forgotten
 
-# Ensure the prompt starts from the beginning of a line (with a bit of disambiguation).
+# Ensure the prompt starts from the beginning of a line (see `CFG_ps_newline`).
 # But not under `mc` (as it seems to break somehow).
-__ensure_newline() {
-    local _row _prefix column read_status tty_settings
-
-    if [[ ! -t 0 ]]; then return; fi  # only if stdin is tty
-    if [[ ! -t 1 ]]; then return; fi  # only if stdout is tty
-
-    # Canonical mode hides an unsubmitted keystroke from read's readiness check.
-    # `-g` as in `--save` as in "dump the settings".
-    tty_settings=$(stty -g) || return
-    # disable canonical input processing "special characters: erase, kill, werase, rprnt"
-    # "set 0 characters minimum for a completed read"
-    stty -icanon min 0 time 0 || return
-    IFS="" read -t 0
-    # NOTE: input arriving after this command will not be handled.
-    read_status=$?
-    # Restore the settings.
-    stty "$tty_settings"
-    # Input pending. Ensure PS1 starts from a new line.
-    if (( read_status == 0 )); then printf '\n%s\n' "${BASHRC_TTY_MARKER:-<<<}"; return; fi
-
-    # Read the cursor position.
-    # `-r`aw, `-s`ilent, `-d`elimiter `-t`imeout `-p`rompt
-    IFS='[;' read -r -s -d R -t 0.4 -p $'\e[6n' _prefix _row column || return
-    if [[ $column != 1 ]]; then printf '\n%s\n' "${BASHRC_TTY_MARKER:-<<<}"; fi
-}
-if [ -z "$MC_SID" ]; then
-    PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND ; }"'__ensure_newline'
+if [ -n "$CFG_ps_newline" ] && [ -z "$MC_SID" ]; then
+    PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND ; }$CFG_ps_newline"
 fi
 
 
