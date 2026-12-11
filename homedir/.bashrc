@@ -228,7 +228,7 @@ __ensure_newline() {
 
     # Read the cursor position.
     # `-r`aw, `-s`ilent, `-d`elimiter `-t`imeout `-p`rompt
-    IFS='[;' read -r -s -d R -t 0.25 -p $'\e[6n' _prefix _row column || return
+    IFS='[;' read -r -s -d R -t 0.4 -p $'\e[6n' _prefix _row column || return
     if [[ $column != 1 ]]; then printf '\n%s\n' "${BASHRC_TTY_MARKER:-<<<}"; fi
 }
 if [ -z "$MC_SID" ]; then
