@@ -16,5 +16,5 @@ cat "$FILENAME.key" "$FILENAME.crt" >"$FILENAME.pem"
 ## socat example:
 # mkssl server
 # mkssl client
-# socat openssl-listen:4433,reuseaddr,cert=server.pem,cafile=client.crt echo
-# socat stdio openssl-connect:server.domain.org:4433,cert=client.pem,cafile=server.crt
+# socat openssl-listen:4433,reuseaddr,cert=./server.pem,cafile=./client.crt echo
+# socat stdio openssl-connect:server.domain.org:4433,cert=./client.pem,cafile=./server.crt
